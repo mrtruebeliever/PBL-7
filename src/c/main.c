@@ -2,6 +2,7 @@
 #include "font_data.h"
 #include "sprites.h"
 #include "glance.h"
+#include "player.h"
 
 // ---------------------------------------------------------------------------
 // PBL-7 — landscape sidescroll shmup for Pebble Time 2 (emery).
@@ -450,7 +451,7 @@ static void vibe_double(void){ if (s_rumble_on) vibes_double_pulse(); }
 // square-wave melodies, plus real explosions -- one noise burst synthesised by
 // tools/gen_sfx.py (resources/sfx/boom.raw) and pitch-shifted per use, high and
 // short for a fighter, low and long for a boss. Fanfares carry a bass voice via
-// speaker_play_tracks(). MIDI notes: 60 = C4. Velocity 0 = the call's volume; a
+// player.c. MIDI notes: 60 = C4. Velocity 0 = the call's volume; a
 // nonzero velocity per note shapes a fade.
 // ---------------------------------------------------------------------------
 #define SFX_VOL 80
@@ -526,7 +527,7 @@ static uint8_t sv(uint8_t base) { return (uint16_t)base * SND_VOL[s_sound_vol & 
 // over the in-game Sound level.
 static bool sfx_enabled(void) { return s_sound_vol && !quiet_time_is_active() && !speaker_is_muted(); }
 
-static void sfx_play(const SpeakerNote *n, uint32_t c) { if (sfx_enabled()) speaker_play_notes(n, c, sv(SFX_VOL)); }
+static void sfx_play(const SpeakerNote *n, uint32_t c) { if (sfx_enabled()) player_notes(n, c, sv(SFX_VOL), sv(SFX_VOL), 2); }
 
 // Plays the tracks; one whose sample failed to load is left out rather than
 // played from a NULL buffer.
@@ -538,7 +539,7 @@ static void sfx_tracks(const SpeakerTrack *t, uint32_t c) {
     if (t[i].sample && !t[i].sample->data) continue;
     ok[n++] = t[i];
   }
-  if (n) speaker_play_tracks(ok, n, sv(SFX_VOL));
+  if (n) player_play(ok, n, sv(SFX_VOL), sv(SFX_VOL), 2);
 }
 #define PLAY(...) do { static const SpeakerTrack t_[] = { __VA_ARGS__ }; sfx_tracks(t_, SFX_N(t_)); } while (0)
 
@@ -1875,6 +1876,13 @@ static void layer_update(Layer *layer, GContext *ctx) {
   }
 }
 
+// Drawing takes long: the sound must not run dry meanwhile.
+static void layer_paint(Layer *layer, GContext *ctx) {
+  player_poll();
+  layer_update(layer, ctx);
+  player_poll();
+}
+
 
 // ---------------------------------------------------------------------------
 // Input
@@ -1988,7 +1996,7 @@ static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
   s_layer = layer_create(layer_get_bounds(root));
   s_native_h = layer_get_bounds(root).size.h;
-  layer_set_update_proc(s_layer, layer_update);
+  layer_set_update_proc(s_layer, layer_paint);
   layer_add_child(root, s_layer);
 }
 static void window_unload(Window *window) { layer_destroy(s_layer); }
@@ -2013,6 +2021,7 @@ static void glance_update(void) {
 }
 
 static void deinit(void) {
+  player_end();
   stop_timer();
   backlight_disable();
   app_focus_service_unsubscribe();

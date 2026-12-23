@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- The sounds no longer click: the game now makes them itself instead of leaving the notes to the watch.
+- A new sound is no longer left out while another one is playing.
+
 ## 1.3.0
 
 - Your best score is shown under the name in the app menu.
