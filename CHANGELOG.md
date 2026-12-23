@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.2
+
+- Losing a life at the turrets of the Moon no longer wins the level.
+- A smart bomb that destroys a boss now ends the fight.
+- Once a boss is beaten, a last bullet can no longer take the win away.
+- The shield of Mars can no longer be held up by a drone out of reach.
+- Your best score is kept when you stop half-way.
+- The upgrade for faster fire is no longer offered when your gun cannot go any faster.
+- Texts that fell off the screen fit again, mostly on the Pebble Round 2.
+
 ## 1.3.1
 
 - The sounds no longer click: the game now makes them itself instead of leaving the notes to the watch.

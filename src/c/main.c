@@ -194,7 +194,7 @@ static const char *TR[NUM_LANGS][NUM_STRS] = {
     "LIVREZ LE TIME CORE À LA TERRE", "Dernier espoir", "SELECT  jouer",
     "UP monter  DOWN tir", "SELECT bombe  BACK pause", "Record : %ld",
     "CHOISIS UNE PLANÈTE", "SELECT  lancer", "VERROUILLÉ", "UP / DOWN  choisir",
-    "PEBBLES PERDUS", "PORTAIL SECRET OUVERT!", "CHOISIS UNE AMÉLIORATION",
+    "PEBBLES PERDUS", "PORTAIL SECRET OUVERT!", "CHOISIS UN BONUS",
     "UP/DOWN choisir  SELECT prendre", "ALERTE", "APPROCHE", "TOURELLES  %d",
     "SIGNAL INCONNU", "de vieux amis vivent ici", "PAUSE",
     "PARTIE FINIE", "SCORE %ld", "NOUVEAU RECORD!", "SELECT rejouer  BACK titre",
@@ -440,6 +440,8 @@ static int16_t draw_text_wrap2(GContext *ctx, const char *s, int16_t cu, int16_t
 // ---------------------------------------------------------------------------
 static void game_tick(void *data);
 static void spawn_boss_drone(int16_t v);
+static void spawn_turrets(void);
+static void boss_dead(int16_t bu, int16_t bv);
 static void stop_timer(void) { if (s_timer) { app_timer_cancel(s_timer); s_timer = NULL; } }
 static void start_timer(void) { stop_timer(); s_timer = app_timer_register(TICK_MS, game_tick, NULL); }
 static void vibe_short(void) { if (s_rumble_on) vibes_short_pulse(); }
@@ -707,6 +709,8 @@ static void start_planet(int idx) {
 }
 
 static void init_boss(void) {
+  // drones that are still around would join the shield of Mars behind the ship, out of reach
+  for (int i = 0; i < MAX_EN; i++) if (s_en[i].kind == EN_DRONE) s_en[i].kind = EN_NONE;
   s_boss_hp_max = BOSS_HP[s_planet] > 0 ? BOSS_HP[s_planet] : 60;
   s_boss_hp = s_boss_hp_max;
   s_boss_u_fp = (s_wls + 30) << FP;
@@ -732,10 +736,14 @@ static void init_boss(void) {
 
 static void go_unlock(void *data) { s_go_lock = false; layer_mark_dirty(s_layer); }
 
+static void keep_best(void) {
+  if (s_score > s_best_score) { s_best_score = s_score; s_new_record = true; }
+}
+
 static void game_over(void) {
   stop_timer();
   s_rise = false; s_shoot = false;
-  if (s_score > s_best_score) { s_best_score = s_score; s_new_record = true; }
+  keep_best();
   save_progress();
   s_state = ST_GAMEOVER;
   vibe_long();
@@ -748,7 +756,8 @@ static void game_over(void) {
 static void open_upgrade(void) {
   int pool[NUM_UPGRADES]; for (int i = 0; i < NUM_UPGRADES; i++) pool[i] = i;
   for (int i = NUM_UPGRADES - 1; i > 0; i--) { int j = rand() % (i + 1); int t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-  for (int i = 0; i < 3; i++) s_up_choices[i] = pool[i];
+  for (int i = 0; i < 3; i++)                    // a gun that fires at its fastest gets the fourth card instead
+    s_up_choices[i] = pool[i] == UP_TIMELINE && s_fire_cd_base <= 3 ? pool[3] : pool[i];
   s_up_sel = 0;
   s_state = ST_UPGRADE;
   layer_mark_dirty(s_layer);
@@ -762,7 +771,7 @@ static void clear_level(void) {
   if (nx >= 0) s_unlocked |= (1 << nx);
   if (s_planet == 6 && s_boss_nodmg) { s_unlocked |= (1 << P_PLUTO); s_portal = true; }
   if (s_planet == P_PLUTO) s_unlocked |= (1 << P_REBBLE);
-  if (s_score > s_best_score) { s_best_score = s_score; s_new_record = true; }
+  keep_best();
   save_progress();
 
   if (s_planet == P_EARTH) {                       // finale → victory / true ending
@@ -809,7 +818,7 @@ static void lose_life(void) {
   if (s_phase == PH_BOSS || (s_phase == PH_BOSS_INTRO && s_intro_reached)) {
     begin_phase_playing();
     s_phase = PH_BOSS;
-    init_boss();
+    if (s_planet == P_MOON) spawn_turrets(); else init_boss();
   } else {
     s_approach_left = s_approach_total;
     s_collect_spawned = (s_collected >> s_planet) & 1;  // don't respawn if already owned
@@ -837,7 +846,7 @@ static void flash_light(uint32_t rgb) {
 }
 
 static void hurt_ship(int8_t dmg) {
-  if (s_invuln > 0) return;
+  if (s_invuln > 0 || s_phase == PH_CLEARED) return;   // beaten is beaten
   s_boss_nodmg = false;    // any hit (even a blocked shield) breaks the no-damage run
   if (s_shield > 0) { s_shield--; s_invuln = 35; vibe_short(); flash_light(FLASH_SHIELD); return; }
   s_hp -= dmg;
@@ -971,6 +980,7 @@ static void smart_bomb(void) {
     s_boss_hp -= 12;
     spawn_particle(s_boss_u_fp >> FP, s_boss_v_fp >> FP, 12);
     if (s_boss_hp * 2 <= s_boss_hp_max && !s_boss_over) s_boss_over = 1;
+    if (s_boss_hp <= 0) boss_dead(s_boss_u_fp >> FP, s_boss_v_fp >> FP);
   }
 }
 
@@ -1688,12 +1698,12 @@ static void draw_upgrade(GContext *ctx, GRect b) {
   menu_frame(b, &W, &H);
   graphics_context_set_fill_color(ctx, GColorOxfordBlue);
   graphics_fill_rect(ctx, b, 0, GCornerNone);
-  draw_text_center(ctx, S(S_CHOOSE_UP), W / 2, 6, false, GColorChromeYellow);
+  draw_text_center(ctx, S(S_CHOOSE_UP), W / 2, 4, false, GColorChromeYellow);
 
-  int16_t cardW = W - 20, cardH = 46;
+  int16_t cardW = W - 20, cardH = 44;
   for (int i = 0; i < 3; i++) {
     int type = s_up_choices[i];
-    int16_t u = 10, v = 26 + i * (cardH + 6);
+    int16_t u = 10, v = 22 + i * (cardH + 4);
     bool sel = (i == s_up_sel);
     graphics_context_set_fill_color(ctx, sel ? GColorCobaltBlue : GColorDukeBlue);
     graphics_fill_rect(ctx, ls(u, v, cardW, cardH), 0, GCornerNone);
@@ -1701,10 +1711,10 @@ static void draw_upgrade(GContext *ctx, GRect b) {
       graphics_context_set_stroke_color(ctx, GColorWhite);
       graphics_draw_rect(ctx, ls(u, v, cardW, cardH));
     }
-    draw_text_ls(ctx, UP_NAME[type], u + 10, v + 7, false, sel ? GColorWhite : GColorLightGray);
-    draw_text_ls(ctx, S(S_UD_TIMELINE + type), u + 10, v + 26, false, GColorCeleste);
+    draw_text_ls(ctx, UP_NAME[type], u + 10, v + 6, false, sel ? GColorWhite : GColorLightGray);
+    draw_text_ls(ctx, S(S_UD_TIMELINE + type), u + 10, v + 24, false, GColorCeleste);
   }
-  draw_text_wrap2(ctx, S(S_UP_HINT), W / 2, H - 20, FONT_S_H, GColorLightGray);
+  draw_text_wrap2(ctx, S(S_UP_HINT), W / 2, H - 31, FONT_S_H, GColorLightGray);
 }
 
 static void draw_title(GContext *ctx, GRect b) {
@@ -1727,7 +1737,11 @@ static void draw_title(GContext *ctx, GRect b) {
   draw_text_center(ctx, S(S_TITLE_SETTINGS), W / 2, y + 58, false, GColorLightGray);
   const int16_t lift = PBL_IF_ROUND_ELSE(4, 0);   // round: away from the narrowing rim
   draw_text_center(ctx, S(S_HINT_FLY), W / 2, H - 32 - lift, false, GColorLightGray);
-  draw_text_center(ctx, S(S_HINT_BOMB), W / 2, H - 18 - lift, false, GColorLightGray);
+#ifdef PBL_ROUND                                    // too wide for the circle down there: two lines
+  draw_text_wrap2(ctx, S(S_HINT_BOMB), W / 2, H - 18 - lift, FONT_S_H, GColorLightGray);
+#else
+  draw_text_center(ctx, S(S_HINT_BOMB), W / 2, H - 18, false, GColorLightGray);
+#endif
 
   char bb[24];
   snprintf(bb, sizeof(bb), S(S_BEST), (long)s_best_score);
@@ -1798,7 +1812,7 @@ static void draw_secret_ending(GContext *ctx, GRect b) {
 #define NUM_SETTINGS 5
 
 static void reset_save(void) {
-  s_best_score = 0; s_unlocked = 1; s_collected = 0;
+  s_best_score = s_score = 0; s_unlocked = 1; s_collected = 0;
   s_secret_seen = false; s_new_record = false;
   save_progress();
   vibe_double();
@@ -1846,7 +1860,11 @@ static void draw_settings(GContext *ctx, GRect b) {
       }
     }
   }
-  draw_text_center(ctx, S(S_SET_HINT), W / 2, H - 14 - PBL_IF_ROUND_ELSE(10, 0), false, GColorLightGray);
+#ifdef PBL_ROUND
+  draw_text_wrap2(ctx, S(S_SET_HINT), W / 2, H - 30, FONT_S_H, GColorLightGray);
+#else
+  draw_text_center(ctx, S(S_SET_HINT), W / 2, H - 14, false, GColorLightGray);
+#endif
 }
 
 static void layer_update(Layer *layer, GContext *ctx) {
@@ -1968,7 +1986,7 @@ static void back_click(ClickRecognizerRef rec, void *ctx) {
   backlight_touch();
   switch (s_state) {
     case ST_PLAYING: s_state = ST_PAUSED; s_rise = false; s_shoot = false; stop_timer(); layer_mark_dirty(s_layer); break;
-    case ST_PAUSED: s_state = ST_MAP; layer_mark_dirty(s_layer); break;
+    case ST_PAUSED: keep_best(); s_state = ST_MAP; layer_mark_dirty(s_layer); break;
     case ST_MAP: s_state = ST_TITLE; layer_mark_dirty(s_layer); break;
     case ST_UPGRADE: break;
     case ST_SETTINGS: s_reset_armed = false; s_state = ST_TITLE; layer_mark_dirty(s_layer); break;
@@ -2025,6 +2043,7 @@ static void deinit(void) {
   stop_timer();
   backlight_disable();
   app_focus_service_unsubscribe();
+  keep_best();
   save_progress();
   glance_update();
   window_destroy(s_window);

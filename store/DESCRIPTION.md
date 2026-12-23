@@ -28,8 +28,8 @@ FEATURES
 • 11 planets: Mercury → Neptune, a secret boss-rush, a hidden ally world, a
   Moon base and a three-phase Earth finale.
 • A themed boss with a unique gimmick on every planet.
-• Upgrade cards after each boss, 8 hidden collectible Pebbles, and two
-  secret endings.
+• Upgrade cards after each boss, 8 hidden collectible Pebbles, and a
+  secret ending.
 • Weapon-heat system: burst-fire beats mashing — or switch the jam off in
   Settings for easy mode.
 • Settings: backlight, weapon jam (easy mode), rumble, sound, reset save.
