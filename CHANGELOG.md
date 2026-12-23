@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Your best score is shown under the name in the app menu.
+
 ## 1.2.0
 
 - **Sega-style pixel art.** The ship has a Pebblonian pilot under its canopy;

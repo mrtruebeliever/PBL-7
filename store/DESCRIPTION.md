@@ -39,6 +39,7 @@ FEATURES
 • Available in English, Nederlands, Français, Deutsch and Español, following
   your watch's system language automatically.
 • Progress, records and collectibles saved on the watch.
+• Your best score is shown under the name in the app menu.
 
 **Category:** Games
 **Icons:** store/icon-80.png, store/icon-144.png

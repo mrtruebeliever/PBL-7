@@ -1,6 +1,7 @@
 #include <pebble.h>
 #include "font_data.h"
 #include "sprites.h"
+#include "glance.h"
 
 // ---------------------------------------------------------------------------
 // PBL-7 — landscape sidescroll shmup for Pebble Time 2 (emery).
@@ -2004,11 +2005,19 @@ static void init(void) {
   app_focus_service_subscribe(focus_handler);
   window_stack_push(s_window, true);
 }
+// The line under the name in the app menu.
+static void glance_update(void) {
+  char b[40] = "";
+  if (s_best_score > 0) snprintf(b, sizeof(b), S(S_BEST), (long)s_best_score);
+  glance_set(b);
+}
+
 static void deinit(void) {
   stop_timer();
   backlight_disable();
   app_focus_service_unsubscribe();
   save_progress();
+  glance_update();
   window_destroy(s_window);
 }
 int main(void) { init(); app_event_loop(); deinit(); }
