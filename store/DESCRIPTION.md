@@ -44,4 +44,4 @@ FEATURES
 **Category:** Games
 **Icons:** store/icon-80.png, store/icon-144.png
 **Screenshots:** store/screenshots/ (Round 2: store/screenshots/gabbro/)
-**Demo:** store/pbl7-demo.gif
+**Demo:** store/emery_pbl7-demo.gif
