@@ -11,6 +11,10 @@
     "uuid": "b508c740-8e3a-4488-b001-6b9b5e5cb0be",
     "sdkVersion": "3",
     "enableMultiJS": false,
+    "images": {
+      "screenshot": "https://raw.githubusercontent.com/mrtruebeliever/PBL-7/main/store/screenshots/emery_01-title.png",
+      "list": "https://raw.githubusercontent.com/mrtruebeliever/PBL-7/main/store/icon-144.png"
+    },
     "targetPlatforms": [
       "emery",
       "gabbro"
